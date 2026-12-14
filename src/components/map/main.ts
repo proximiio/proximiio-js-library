@@ -623,7 +623,13 @@ export class Map {
       routeAnimation.looping = options.animationLooping;
     }
     const customPositionOptions = { ...this.defaultOptions.customPositionOptions, ...options.customPositionOptions };
+    // merge with defaults so a partial object doesn't drop e.g. zoom (fitBounds maxZoom undefined -> NaN camera)
+    const geolocationControlOptions = {
+      ...this.defaultOptions.geolocationControlOptions,
+      ...options.geolocationControlOptions,
+    };
     this.defaultOptions = { ...this.defaultOptions, ...options };
+    this.defaultOptions.geolocationControlOptions = geolocationControlOptions;
     this.defaultOptions.urlParams = urlParams;
     this.defaultOptions.polygonsOptions = polygonsOptions;
     this.defaultOptions.routeAnimation = routeAnimation;
@@ -4174,7 +4180,9 @@ export class Map {
           }
         }
       }
-      if (this.defaultOptions.useGpsLocation && this.startPoint) {
+      // only a GPS/position point (no id) follows the visible floor; a POI used as start
+      // is the same object as in state.allFeatures and must keep its own level
+      if (this.defaultOptions.useGpsLocation && this.startPoint && !this.startPoint.id) {
         this.startPoint.properties = { ...this.startPoint.properties, level: floor.level };
       }
       if (map.getLayer('persons-layer')) {
@@ -4710,7 +4718,10 @@ export class Map {
                   }
                   return;
                 }
+                const scheduledRoute = this.routingSource.route;
                 setTimeout(() => {
+                  // the route was cancelled or replaced during the delay
+                  if (!this.routingSource.route || this.routingSource.route !== scheduledRoute) return;
                   if (
                     (this.defaultOptions.routeAnimation.autoContinue && route.properties.source === 'mallRoute') ||
                     (this.defaultOptions.routeAnimation.autoContinueCityRoute &&
@@ -6670,7 +6681,7 @@ export class Map {
       }
 
       return step;
-    } else if (this.routingSource && this.routingSource.points.length > 0 && this.routingSource.points[newStep]) {
+    } else if (this.routingSource?.points?.length > 0 && this.routingSource.points[newStep]) {
       this.currentStep = newStep;
       this.onStepSetListener.next(this.currentStep);
       return step;
